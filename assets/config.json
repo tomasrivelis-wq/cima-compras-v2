@@ -1,0 +1,14 @@
+{
+  "ACCESORIOS": {
+    "lead_time": 2,
+    "stock_seguridad": "2 semanas"
+  },
+  "BALANCEADOS": {
+    "lead_time": 2,
+    "stock_seguridad": "2 semanas"
+  },
+  "MEDICAMENTOS FARMACIA": {
+    "lead_time": 2,
+    "stock_seguridad": "2 semanas"
+  }
+}
