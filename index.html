@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIMA Planning v2.0</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: { DEFAULT:'#0F2D54', 50:'#EEF4FB', 100:'#D6E4F7', 200:'#9DC2EE',
+                    300:'#639ED5', 400:'#2E6BB0', 500:'#1A4D8F', 600:'#0F2D54', 700:'#0A1F3A' },
+            amber: { DEFAULT:'#F0A500', light:'#FFF8E1' },
+          },
+          fontFamily: { sans:['DM Sans','sans-serif'], mono:['DM Mono','monospace'] },
+          maxWidth: { '6xl': '72rem' },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    *{box-sizing:border-box}
+    body{background:#F0F4FA;font-family:'DM Sans',sans-serif}
+
+    /* sidebar */
+    .sidebar{background:linear-gradient(170deg,#0A1F3A 0%,#0F2D54 60%,#1A4D8F 100%)}
+    .nav-item{transition:all .18s}
+    .nav-item.active-nav{background:rgba(255,255,255,.13);color:#fff}
+
+    /* tabs */
+    .tab-panel{display:none;animation:fadeIn .2s ease}
+    .tab-panel.active{display:block}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+    /* dropzones */
+    .dropzone{border:2px dashed;transition:all .2s;cursor:pointer;position:relative}
+    .dz-med{border-color:#93C5FD;background:#EFF6FF}
+    .dz-acc{border-color:#FCD34D;background:#FFFBEB}
+    .dz-bal{border-color:#6EE7B7;background:#ECFDF5}
+    .dropzone:hover{filter:brightness(.97)}
+    .dropzone.has-file{border-color:#10B981!important;background:#F0FDF4!important}
+    .dropzone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+    .x-btn{position:absolute;top:6px;right:6px;z-index:10;
+           background:#FEE2E2;color:#DC2626;border:none;border-radius:50%;
+           width:22px;height:22px;font-size:12px;cursor:pointer;
+           display:flex;align-items:center;justify-content:center;
+           transition:background .15s}
+    .x-btn:hover{background:#FCA5A5}
+
+    /* tooltip */
+    .tooltip-wrap{position:relative;display:inline-flex;align-items:center}
+    .tooltip-icon{display:inline-flex;align-items:center;justify-content:center;
+                  width:16px;height:16px;border-radius:50%;background:#D6E4F7;
+                  color:#1A4D8F;font-size:10px;font-weight:700;cursor:default;
+                  margin-left:4px;flex-shrink:0}
+    .tooltip-box{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;
+                 transform:translateX(-50%);background:#1F2937;color:#F9FAFB;
+                 font-size:11px;line-height:1.4;padding:7px 10px;border-radius:8px;
+                 white-space:nowrap;max-width:220px;white-space:normal;
+                 box-shadow:0 4px 16px rgba(0,0,0,.25);z-index:100;pointer-events:none}
+    .tooltip-box::after{content:'';position:absolute;top:100%;left:50%;
+                        transform:translateX(-50%);border:5px solid transparent;
+                        border-top-color:#1F2937}
+    .tooltip-wrap:hover .tooltip-box{display:block}
+
+    /* overlay */
+    #overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);
+             z-index:9999;align-items:center;justify-content:center;flex-direction:column;gap:16px}
+    #overlay.active{display:flex}
+    .spinner{width:48px;height:48px;border:4px solid rgba(255,255,255,.25);
+             border-top-color:#F0A500;border-radius:50%;animation:spin .75s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* buttons */
+    .btn{transition:all .18s;font-weight:600}
+    .btn:hover:not(:disabled){filter:brightness(1.07);transform:translateY(-1px);
+                               box-shadow:0 6px 20px rgba(15,45,84,.2)}
+    .btn:disabled{opacity:.5;cursor:not-allowed;transform:none!important}
+
+    /* toast */
+    #toast{transition:all .3s;pointer-events:none}
+  </style>
+</head>
+<body class="min-h-screen flex">
+
+  <!-- ══ LOADING OVERLAY ══ -->
+  <div id="overlay">
+    <div class="spinner"></div>
+    <p class="text-white text-lg font-semibold">Procesando datos y calculando reposición...</p>
+    <p class="text-white/60 text-sm">Esto puede tardar unos segundos</p>
+  </div>
+
+  <!-- ══ SIDEBAR ══ -->
+  <aside class="sidebar w-72 min-h-screen flex flex-col py-10 px-6 flex-shrink-0 shadow-2xl">
+    <div class="mb-12">
+      <img src="/static/logo_cima.png" alt="CIMA" class="h-12 object-contain mb-3"
+           onerror="this.style.display='none'; document.getElementById('logo-fallback').style.display='flex'">
+      <div id="logo-fallback" class="hidden items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber flex items-center justify-center">
+          <svg class="w-6 h-6 text-navy-700" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/>
+            <path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/>
+          </svg>
+        </div>
+        <div>
+          <div class="text-white font-bold text-2xl tracking-tight">c<span class="text-amber">i</span>ma</div>
+          <div class="text-white/50 text-xs -mt-0.5">Planning v2.0</div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="flex flex-col gap-2 flex-1">
+      <button onclick="switchTab('generar')" id="nav-generar"
+        class="nav-item active-nav flex items-center gap-3 px-4 py-3 rounded-xl text-base font-medium text-white/80 hover:text-white hover:bg-white/10">
+        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        Generar Reportes
+      </button>
+      <button onclick="switchTab('parametros')" id="nav-parametros"
+        class="nav-item flex items-center gap-3 px-4 py-3 rounded-xl text-base font-medium text-white/80 hover:text-white hover:bg-white/10">
+        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+        </svg>
+        Ajustar Parámetros
+      </button>
+    </nav>
+
+    <div class="text-white/25 text-xs font-mono mt-8">
+      <div>CIMA desde 1992</div>
+      <div class="mt-0.5">Roadmap Analytics</div>
+    </div>
+  </aside>
+
+  <!-- ══ MAIN ══ -->
+  <main class="flex-1 flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-100 px-10 py-5 flex items-center justify-between">
+      <div>
+        <h1 id="page-title" class="text-navy-600 font-bold text-xl">Generar Reportes</h1>
+        <p id="page-sub" class="text-gray-400 text-sm mt-0.5">Cargá los archivos de stock y generá el pedido</p>
+      </div>
+      <div class="flex items-center gap-2 text-sm text-gray-400 font-mono bg-gray-50 px-4 py-2 rounded-xl border border-gray-100">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="api-status">Conectando...</span>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <div class="flex-1 px-10 py-8 overflow-y-auto">
+
+      <!-- ═══ TAB: GENERAR REPORTES ═══ -->
+      <div id="tab-generar" class="tab-panel active">
+        <div class="max-w-6xl mx-auto space-y-6">
+
+          <!-- Archivos de stock -->
+          <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-7">
+            <h2 class="text-navy-600 font-semibold text-lg mb-5 flex items-center gap-2">
+              <span class="w-7 h-7 bg-navy-50 rounded-lg flex items-center justify-center text-navy-400">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+                </svg>
+              </span>
+              Archivos de Stock
+            </h2>
+
+            <div class="grid grid-cols-3 gap-5">
+
+              <!-- Medicamentos -->
+              <div>
+                <label class="block text-sm font-semibold text-gray-600 mb-2">
+                  Medicamentos <span class="text-red-400">*</span>
+                </label>
+                <div id="zone-med" class="dropzone dz-med rounded-2xl p-6 text-center min-h-[140px] flex flex-col items-center justify-center gap-2">
+                  <input type="file" id="file-med" accept=".xls,.xlsx,.csv"
+                         onchange="handleFile(this,'zone-med','label-med','x-med')">
+                  <button id="x-med" class="x-btn hidden" onclick="clearFile('file-med','zone-med','label-med','x-med','dz-med')">✕</button>
+                  <svg class="w-8 h-8 text-blue-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
+                  </svg>
+                  <p id="label-med" class="text-sm text-blue-400 font-medium">Clic para seleccionar</p>
+                  <p class="text-xs text-blue-300">XLS / XLSX / CSV</p>
+                </div>
+              </div>
+
+              <!-- Accesorios -->
+              <div>
+                <label class="block text-sm font-semibold text-gray-600 mb-2">
+                  Accesorios <span class="text-red-400">*</span>
+                </label>
+                <div id="zone-acc" class="dropzone dz-acc rounded-2xl p-6 text-center min-h-[140px] flex flex-col items-center justify-center gap-2">
+                  <input type="file" id="file-acc" accept=".xls,.xlsx,.csv"
+                         onchange="handleFile(this,'zone-acc','label-acc','x-acc')">
+                  <button id="x-acc" class="x-btn hidden" onclick="clearFile('file-acc','zone-acc','label-acc','x-acc','dz-acc')">✕</button>
+                  <svg class="w-8 h-8 text-yellow-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
+                  </svg>
+                  <p id="label-acc" class="text-sm text-yellow-500 font-medium">Clic para seleccionar</p>
+                  <p class="text-xs text-yellow-400">XLS / XLSX / CSV</p>
+                </div>
+              </div>
+
+              <!-- Balanceados -->
+              <div>
+                <label class="block text-sm font-semibold text-gray-600 mb-2">
+                  Balanceados <span class="text-red-400">*</span>
+                </label>
+                <div id="zone-bal" class="dropzone dz-bal rounded-2xl p-6 text-center min-h-[140px] flex flex-col items-center justify-center gap-2">
+                  <input type="file" id="file-bal" accept=".xls,.xlsx,.csv"
+                         onchange="handleFile(this,'zone-bal','label-bal','x-bal')">
+                  <button id="x-bal" class="x-btn hidden" onclick="clearFile('file-bal','zone-bal','label-bal','x-bal','dz-bal')">✕</button>
+                  <svg class="w-8 h-8 text-emerald-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
+                  </svg>
+                  <p id="label-bal" class="text-sm text-emerald-500 font-medium">Clic para seleccionar</p>
+                  <p class="text-xs text-emerald-400">XLS / XLSX / CSV</p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Opciones -->
+          <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-7">
+            <h2 class="text-navy-600 font-semibold text-lg mb-5 flex items-center gap-2">
+              <span class="w-7 h-7 bg-navy-50 rounded-lg flex items-center justify-center text-navy-400">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h6a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h6a1 1 0 110 2H4a1 1 0 01-1-1z" clip-rule="evenodd"/>
+                </svg>
+              </span>
+              Opciones
+            </h2>
+            <div class="max-w-sm">
+              <label class="block text-sm font-semibold text-gray-600 mb-2">Familia a Procesar</label>
+              <select id="familia-select"
+                class="w-full border border-gray-200 rounded-xl px-4 py-3 text-base text-navy-600 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-navy-300 focus:border-navy-400 transition-all">
+                <option value="Todas">Todas las familias</option>
+                <option value="ACCESORIOS">Accesorios</option>
+                <option value="BALANCEADOS">Balanceados</option>
+                <option value="MEDICAMENTOS FARMACIA">Medicamentos Farmacia</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Botones de acción -->
+          <div class="flex gap-4">
+            <button id="btn-pdf" onclick="generarReporte('pdf')"
+              class="btn flex-1 bg-navy-600 hover:bg-navy-700 text-white py-4 px-6 rounded-2xl flex items-center justify-center gap-3 text-lg">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+              </svg>
+              Generar Reporte PDF
+            </button>
+
+            <button id="btn-excel" onclick="generarReporte('excel')"
+              class="btn flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-4 px-6 rounded-2xl flex items-center justify-center gap-3 text-lg">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+              </svg>
+              Generar Reporte Excel
+            </button>
+          </div>
+
+          <!-- Limpiar archivos -->
+          <div class="text-center">
+            <button onclick="limpiarArchivos()"
+              class="text-sm text-gray-400 hover:text-gray-600 underline underline-offset-2 transition-colors">
+              Limpiar archivos seleccionados
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ═══ TAB: AJUSTAR PARÁMETROS ═══ -->
+      <div id="tab-parametros" class="tab-panel">
+        <div class="max-w-6xl mx-auto space-y-6">
+
+          <!-- Forecast upload -->
+          <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-7">
+            <h2 class="text-navy-600 font-semibold text-lg mb-1 flex items-center gap-2">
+              <span class="w-7 h-7 bg-amber-light rounded-lg flex items-center justify-center text-amber">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M5.5 13a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 13H11V9.413l1.293 1.293a1 1 0 001.414-1.414l-3-3a1 1 0 00-1.414 0l-3 3a1 1 0 001.414 1.414L9 9.414V13H5.5z"/>
+                </svg>
+              </span>
+              Archivo de Pronósticos
+            </h2>
+
+            <!-- Fecha dinámica -->
+            <div class="flex items-center gap-2 mb-4 mt-1">
+              <svg class="w-4 h-4 text-navy-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+              <p class="text-sm text-gray-500">
+                Última modificación de pronóstico:
+                <span id="forecast-fecha-display" class="font-semibold text-navy-600">Cargando...</span>
+              </p>
+            </div>
+
+            <p class="text-gray-400 text-sm mb-5">
+              Columnas requeridas:
+              <span class="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-xs">Codigo</span>
+              <span class="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-xs">Mes</span>
+              <span class="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-xs">Año</span>
+              <span class="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-xs">Pronostico</span>
+            </p>
+
+            <div class="flex gap-4 items-end">
+              <div class="flex-1">
+                <div id="zone-forecast-param"
+                     class="dropzone dz-med rounded-2xl p-5 flex items-center gap-4"
+                     onclick="document.getElementById('file-forecast-param').click()">
+                  <input type="file" id="file-forecast-param" accept=".xlsx,.xls" class="hidden"
+                         onchange="handleFileSimple(this,'zone-forecast-param','label-forecast-param')">
+                  <svg class="w-9 h-9 text-blue-200 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
+                  </svg>
+                  <div>
+                    <p class="text-base font-semibold text-navy-600">Forecast.xlsx</p>
+                    <p id="label-forecast-param" class="text-sm text-gray-400">Clic para seleccionar archivo</p>
+                  </div>
+                </div>
+              </div>
+              <button onclick="subirForecast()"
+                class="btn bg-amber text-navy-700 font-semibold py-4 px-7 rounded-2xl text-base flex-shrink-0 flex items-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                </svg>
+                Subir Forecast
+              </button>
+            </div>
+          </div>
+
+          <!-- Parámetros por familia -->
+          <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-7">
+            <h2 class="text-navy-600 font-semibold text-lg mb-2 flex items-center gap-2">
+              <span class="w-7 h-7 bg-navy-50 rounded-lg flex items-center justify-center text-navy-400">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/>
+                </svg>
+              </span>
+              Parámetros de Reposición por Familia
+            </h2>
+            <p class="text-gray-400 text-sm mb-6">
+              Configurá el Lead Time y el Stock de Seguridad para cada familia de productos.
+            </p>
+
+            <div class="grid grid-cols-3 gap-5" id="params-grid"></div>
+          </div>
+
+          <div class="flex justify-end">
+            <button onclick="guardarParametros()"
+              class="btn bg-navy-600 hover:bg-navy-700 text-white font-semibold py-4 px-10 rounded-2xl text-lg flex items-center gap-3">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
+              </svg>
+              Guardar Parámetros
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-gray-100 py-5 px-10 flex items-center justify-center">
+      <img src="/static/logo_roadmap.png" alt="Roadmap Analytics"
+           class="h-8 object-contain opacity-70"
+           onerror="this.style.display='none'; document.getElementById('footer-fallback').style.display='block'">
+      <p id="footer-fallback" class="hidden text-xs text-gray-400 font-mono">Roadmap Analytics</p>
+    </footer>
+  </main>
+
+  <!-- ══ TOAST ══ -->
+  <div id="toast"
+    class="fixed bottom-6 right-6 z-50 flex items-start gap-3 bg-white rounded-2xl shadow-xl border border-gray-100 px-6 py-4 max-w-sm translate-y-4 opacity-0">
+    <div id="toast-icon" class="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"></div>
+    <div>
+      <p id="toast-title" class="font-bold text-base text-gray-900"></p>
+      <p id="toast-msg"   class="text-sm text-gray-500 mt-0.5"></p>
+    </div>
+  </div>
+
+  <script>
+    // ══════════════════════════════════
+    // CONFIG
+    // ══════════════════════════════════
+    const API = '';
+
+    const FAMILIAS_CFG = [
+      { key:'ACCESORIOS',             label:'Accesorios',             emoji:'🐾' },
+      { key:'BALANCEADOS',            label:'Balanceados',            emoji:'🐕' },
+      { key:'MEDICAMENTOS FARMACIA',  label:'Medicamentos Farmacia',  emoji:'💊' },
+    ];
+    const SEG_OPTS = ['2 semanas','3 semanas','1 mes','2 meses'];
+
+    // ══════════════════════════════════
+    // TABS
+    // ══════════════════════════════════
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(b => {
+        b.classList.remove('active-nav');
+        b.classList.add('text-white/80');
+      });
+      document.getElementById('tab-' + tab).classList.add('active');
+      const nav = document.getElementById('nav-' + tab);
+      nav.classList.add('active-nav');
+      nav.classList.remove('text-white/80');
+
+      const titles = {
+        generar:     ['Generar Reportes',       'Cargá los archivos de stock y generá el pedido'],
+        parametros:  ['Ajustar Parámetros',     'Configurá Lead Time y Stock de Seguridad por familia'],
+      };
+      document.getElementById('page-title').textContent = titles[tab][0];
+      document.getElementById('page-sub').textContent   = titles[tab][1];
+    }
+
+    // ══════════════════════════════════
+    // DROPZONES
+    // ══════════════════════════════════
+    function handleFile(input, zoneId, labelId, xBtnId) {
+      const file  = input.files[0];
+      const zone  = document.getElementById(zoneId);
+      const label = document.getElementById(labelId);
+      const xBtn  = document.getElementById(xBtnId);
+      if (!file) return;
+      zone.classList.add('has-file');
+      label.textContent = file.name;
+      label.className   = 'text-sm text-emerald-600 font-semibold truncate max-w-full';
+      if (xBtn) xBtn.classList.remove('hidden');
+    }
+
+    function handleFileSimple(input, zoneId, labelId) {
+      const file = input.files[0];
+      if (!file) return;
+      document.getElementById(zoneId).classList.add('has-file');
+      const lbl = document.getElementById(labelId);
+      lbl.textContent = file.name;
+      lbl.className   = 'text-sm text-emerald-600 font-semibold';
+    }
+
+    function clearFile(fileId, zoneId, labelId, xBtnId, dzClass) {
+      const input = document.getElementById(fileId);
+      const dt    = new DataTransfer();
+      input.files = dt.files;
+
+      const zone  = document.getElementById(zoneId);
+      zone.classList.remove('has-file');
+      // restaurar clase de color original
+      if (dzClass) {
+        zone.className = zone.className.replace(/dz-\w+/g, '');
+        zone.classList.add(dzClass);
+      }
+
+      const lbl = document.getElementById(labelId);
+      lbl.textContent = 'Clic para seleccionar';
+      lbl.className   = lbl.className.replace(/text-(emerald|blue|yellow|green)-\w+\s*/g,'').trim();
+
+      const xBtn = document.getElementById(xBtnId);
+      if (xBtn) xBtn.classList.add('hidden');
+    }
+
+    function limpiarArchivos() {
+      clearFile('file-med','zone-med','label-med','x-med','dz-med');
+      clearFile('file-acc','zone-acc','label-acc','x-acc','dz-acc');
+      clearFile('file-bal','zone-bal','label-bal','x-bal','dz-bal');
+    }
+
+    // Drag & drop
+    document.querySelectorAll('.dropzone').forEach(zone => {
+      zone.addEventListener('dragover', e => { e.preventDefault(); zone.style.opacity='.85'; });
+      zone.addEventListener('dragleave', () => { zone.style.opacity='1'; });
+      zone.addEventListener('drop', e => {
+        e.preventDefault(); zone.style.opacity='1';
+        const fi = zone.querySelector('input[type=file]');
+        if (!fi || !e.dataTransfer.files.length) return;
+        const dt = new DataTransfer();
+        dt.items.add(e.dataTransfer.files[0]);
+        fi.files = dt.files;
+        fi.dispatchEvent(new Event('change'));
+      });
+    });
+
+    // ══════════════════════════════════
+    // OVERLAY
+    // ══════════════════════════════════
+    function showOverlay()  { document.getElementById('overlay').classList.add('active'); }
+    function hideOverlay()  { document.getElementById('overlay').classList.remove('active'); }
+
+    function setBtns(disabled) {
+      ['btn-pdf','btn-excel'].forEach(id => {
+        document.getElementById(id).disabled = disabled;
+      });
+    }
+
+    // ══════════════════════════════════
+    // TOAST
+    // ══════════════════════════════════
+    let _toastTimer = null;
+    function showToast(title, msg, type='success') {
+      const toast = document.getElementById('toast');
+      const icon  = document.getElementById('toast-icon');
+      const cfg = {
+        success: { bg:'bg-emerald-100', color:'text-emerald-600', svg:'<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>' },
+        error:   { bg:'bg-red-100',     color:'text-red-600',     svg:'<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>' },
+        info:    { bg:'bg-navy-100',    color:'text-navy-600',    svg:'<path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>' },
+      };
+      const c = cfg[type] || cfg.info;
+      icon.className = `w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${c.bg} ${c.color}`;
+      icon.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${c.svg}</svg>`;
+      document.getElementById('toast-title').textContent = title;
+      document.getElementById('toast-msg').textContent   = msg;
+      toast.style.transform = 'translateY(0)';
+      toast.style.opacity   = '1';
+      clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => {
+        toast.style.transform = 'translateY(16px)';
+        toast.style.opacity   = '0';
+      }, 4500);
+    }
+
+    // ══════════════════════════════════
+    // GENERAR REPORTE
+    // ══════════════════════════════════
+    async function generarReporte(format) {
+      const med = document.getElementById('file-med').files[0];
+      const acc = document.getElementById('file-acc').files[0];
+      const bal = document.getElementById('file-bal').files[0];
+
+      if (!med || !acc || !bal) {
+        showToast('Archivos requeridos', 'Seleccioná los 3 archivos de stock antes de continuar.', 'error');
+        return;
+      }
+
+      const familia = document.getElementById('familia-select').value;
+      setBtns(true);
+      showOverlay();
+
+      const fd = new FormData();
+      fd.append('med', med);
+      fd.append('acc', acc);
+      fd.append('bal', bal);
+      fd.append('familia', familia);
+      fd.append('output_format', format);
+
+      try {
+        const resp = await fetch(API + '/api/generar-reporte', { method:'POST', body:fd });
+
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+          throw new Error(err.detail || `HTTP ${resp.status}`);
+        }
+
+        const blob = await resp.blob();
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        const ext  = format === 'pdf' ? '.pdf' : '.xlsx';
+        const ts   = new Date().toISOString().slice(0,16).replace('T','_').replace(':','');
+        a.href     = url;
+        a.download = `Reporte_CIMA_${ts}${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        showToast(
+          format === 'pdf' ? 'PDF generado' : 'Excel generado',
+          'Reporte descargado correctamente.',
+          'success'
+        );
+      } catch (err) {
+        showToast('Error al generar reporte', err.message, 'error');
+        console.error(err);
+      } finally {
+        hideOverlay();
+        setBtns(false);
+      }
+    }
+
+    // ══════════════════════════════════
+    // PARÁMETROS
+    // ══════════════════════════════════
+    function buildParamCards(params) {
+      const grid = document.getElementById('params-grid');
+      grid.innerHTML = '';
+
+      FAMILIAS_CFG.forEach(({ key, label, emoji }) => {
+        const p   = params[key] || { lead_time:7, stock_seguridad:'2 semanas' };
+        const sel = SEG_OPTS.map(o =>
+          `<option value="${o}" ${p.stock_seguridad===o?'selected':''}>${o}</option>`
+        ).join('');
+
+        grid.insertAdjacentHTML('beforeend', `
+          <div class="bg-navy-50 rounded-2xl p-6 border border-navy-100 hover:shadow-md transition-all">
+            <div class="flex items-center gap-3 mb-5">
+              <span class="text-3xl">${emoji}</span>
+              <div>
+                <p class="font-bold text-navy-700 text-base">${label}</p>
+                <p class="text-navy-300 text-xs font-mono">${key}</p>
+              </div>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <div class="flex items-center mb-1.5">
+                  <label class="text-sm font-semibold text-navy-500">Lead Time</label>
+                  <div class="tooltip-wrap ml-1">
+                    <span class="tooltip-icon">?</span>
+                    <div class="tooltip-box">
+                      Tiempo en días entre que se emite el pedido y se recibe la mercadería en el depósito. Afecta directamente el stock mínimo calculado.
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input type="number" id="lt-${key}" value="${p.lead_time}" min="1" max="365"
+                    class="w-full border border-navy-200 rounded-xl px-4 py-2.5 text-base text-navy-700 bg-white focus:outline-none focus:ring-2 focus:ring-navy-300 font-mono">
+                  <span class="text-sm text-navy-400 flex-shrink-0">días</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center mb-1.5">
+                  <label class="text-sm font-semibold text-navy-500">Stock de Seguridad</label>
+                  <div class="tooltip-wrap ml-1">
+                    <span class="tooltip-icon">?</span>
+                    <div class="tooltip-box">
+                      Colchón adicional de stock para absorber variaciones en la demanda o demoras del proveedor. Se calcula como fracción del pronóstico mensual.
+                    </div>
+                  </div>
+                </div>
+                <select id="ss-${key}"
+                  class="w-full border border-navy-200 rounded-xl px-4 py-2.5 text-base text-navy-700 bg-white focus:outline-none focus:ring-2 focus:ring-navy-300">
+                  ${sel}
+                </select>
+              </div>
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    async function cargarParametros() {
+      try {
+        const resp = await fetch(API + '/api/obtener-parametros');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+
+        // La respuesta ahora tiene { params: {...}, forecast_fecha: "DD/MM/YYYY" }
+        const params = data.params || data;
+        const fecha  = data.forecast_fecha || 'Sin archivo';
+
+        document.getElementById('forecast-fecha-display').textContent = fecha;
+        buildParamCards(params);
+
+      } catch (err) {
+        console.warn('Error cargando parámetros:', err.message);
+        document.getElementById('forecast-fecha-display').textContent = 'Sin conexión';
+        buildParamCards({});
+      }
+    }
+
+    async function guardarParametros() {
+      const body = {};
+      FAMILIAS_CFG.forEach(({ key }) => {
+        const lt = document.getElementById(`lt-${key}`);
+        const ss = document.getElementById(`ss-${key}`);
+        if (lt && ss) {
+          body[key] = {
+            lead_time:       parseInt(lt.value, 10) || 7,
+            stock_seguridad: ss.value,
+          };
+        }
+      });
+
+      try {
+        const resp = await fetch(API + '/api/guardar-parametros', {
+          method: 'POST',
+          headers: { 'Content-Type':'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!resp.ok) {
+          const e = await resp.json().catch(() => ({}));
+          throw new Error(e.detail || 'HTTP ' + resp.status);
+        }
+        showToast('Parámetros guardados', 'Se aplicarán en el próximo reporte.', 'success');
+      } catch (err) {
+        showToast('Error al guardar', err.message, 'error');
+      }
+    }
+
+    // ══════════════════════════════════
+    // FORECAST
+    // ══════════════════════════════════
+    async function subirForecast() {
+      const file = document.getElementById('file-forecast-param').files[0];
+      if (!file) {
+        showToast('Sin archivo', 'Seleccioná un Forecast.xlsx primero.', 'error');
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append('forecast', file);
+
+      try {
+        const resp = await fetch(API + '/api/actualizar-forecast', { method:'POST', body:fd });
+        if (!resp.ok) {
+          const e = await resp.json().catch(() => ({}));
+          throw new Error(e.detail || 'HTTP ' + resp.status);
+        }
+        const data = await resp.json();
+        if (data.forecast_fecha) {
+          document.getElementById('forecast-fecha-display').textContent = data.forecast_fecha;
+        }
+        showToast('Forecast actualizado', `${file.name} guardado en assets/.`, 'success');
+      } catch (err) {
+        showToast('Error al subir forecast', err.message, 'error');
+      }
+    }
+
+    // ══════════════════════════════════
+    // INIT
+    // ══════════════════════════════════
+    (async function init() {
+      await cargarParametros();
+
+      try {
+        const r = await fetch(API + '/api/obtener-parametros');
+        if (r.ok) {
+          document.getElementById('api-status').textContent = 'API conectada';
+        } else throw new Error();
+      } catch {
+        document.getElementById('api-status').textContent = 'Sin conexión';
+        const dot = document.querySelector('#api-status').previousElementSibling;
+        if (dot) dot.classList.replace('bg-emerald-400','bg-red-400');
+      }
+    })();
+  </script>
+</body>
+</html>
